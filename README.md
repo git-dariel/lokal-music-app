@@ -1,53 +1,119 @@
-# Local Music — Offline-First Android Music Player
+<div align="center">
 
-**Status:** Android MVP development in progress; a buildable local-library and playback vertical slice lives in `android/`.  
-**Platform:** Android first; native **Kotlin + Jetpack Compose**.  
-**Experience:** An original, modernized music player that evokes the 2013–2020 Google Play Music Android experience without impersonating Google's product.
+# Lokal Music
 
-## Approved UI baseline
+**An offline-first, privacy-first native Android music player.**
 
-The current dark-default orange interface is approved and visually frozen. Preserve its colors, hierarchy, sizing, shared components, floating mini-player/navigation, full-item active navigation bubble, stable fade-only player transition, immersive Now Playing layout, local search, vinyl fallback, and minimal sliders. Only bug, clipping, accessibility, and platform-compatibility fixes may change UI code while keeping the same appearance. Any intentional redesign requires separate user approval. See `docs/UI_VISUAL_BASELINE.md`.
+[![Platform](https://img.shields.io/badge/Platform-Android%20(API%2024%2B)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Material 3](https://img.shields.io/badge/UI-Material%203-FF6D00?style=for-the-badge&logo=materialdesign&logoColor=white)](https://m3.material.io)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
-## What this package contains
+*Inspired by the 2013–2020 Google Play Music Android experience — built from scratch with modern Kotlin, Jetpack Compose, Media3, and Room. Zero internet, zero accounts, zero tracking.*
 
-- `MVP.md` — MVP scope, acceptance criteria, non-goals and release gates.
-- `docs/PRD.md` — product requirements, personas, success metrics, user stories.
-- `docs/ARCHITECTURE.md` — Kotlin modular architecture, data flow, dependency direction.
-- `docs/FEATURES_AND_FLOWS.md` — screens, user journeys, edge cases.
-- `docs/DESIGN_SYSTEM.md` — nostalgic-but-modern design language, screen layouts and accessibility.
-- `docs/PLAYBACK_AND_LIBRARY.md` — Android audio/media implementation contracts.
-- `docs/DATA_MODEL.md` — Room entities, indexing and source-of-truth rules.
-- `docs/SECURITY_PRIVACY.md` — permissions, privacy and trademark/IP guidelines.
-- `docs/TEST_STRATEGY.md` — automated and device-level quality checks.
-- `docs/DECISIONS_AND_ASSUMPTIONS.md` — ADR-style decisions and open questions.
-- `docs/FEATURE_PARITY_MATRIX.md` — historical-feature parity vs MVP vs later.
-- `docs/FRONTEND_SKILL_WORKFLOW.md` — discovery and use of local frontend design skills, independent of coding agent.
-- `docs/plans/MASTER_PLAN.md` and separate workstream TODO files — handoff-ready tasks and dependencies.
-- `AGENTS.md`, `CLAUDE.md` — tool-neutral agent coordination instructions.
-- `android/README.md` — Android project structure, build commands and current verification status.
+[Features](#-features) • [Architecture](#-architecture) • [Getting Started](#-getting-started) • [Documentation](#-documentation) • [Contributing](#-contributing)
 
-## Recommended reading order
+</div>
 
-1. `MVP.md`
-2. `docs/PRD.md`
-3. `docs/ARCHITECTURE.md`
-4. `docs/DESIGN_SYSTEM.md`
-5. `docs/plans/MASTER_PLAN.md`
-6. Relevant `docs/plans/*_TODO.md`
+---
 
-## Team / agent workflow
+## Features
 
-1. Read `AGENTS.md`, core documentation and current workstream TODO.
-2. Discover all useful tools/skills **actually installed** on the machine (Codex, Claude Code, other agents, frontend skill, Android SDK, emulators).
-3. For any UI task, **read and apply the installed frontend skill** following `docs/FRONTEND_SKILL_WORKFLOW.md` before producing designs or code.
-4. Pick one unblocked task; document decisions and assumptions; implement only when development begins.
-5. Validate acceptance criteria and add test evidence. Mark a TODO complete **only when verified**.
-6. Record a concise handoff (`docs/handoffs/HANDOFF_TEMPLATE.md`).
+- **100% Offline & Privacy-First** — No `INTERNET` permission, no accounts, no analytics, and no cloud dependencies. Your music stays on your device.
+- **Immersive Now Playing UI** — Dark-default orange-accented Material 3 interface with full-bleed album art, vinyl fallback, minimal seekbars, and smooth fade transitions.
+- **Persistent Mini-Player & Navigation** — Floating mini-player and bottom navigation bar that stay in sync with the active playback session.
+- **Media3 Background Playback** — Powered by `MediaSessionService` for reliable background audio, lockscreen controls, notification media controls, and audio focus handling.
+- **Smart Local Library** — Indexes device audio via `MediaStore` with fast offline search, sorting, and browsing by **Songs**, **Albums**, **Artists**, and **Playlists**.
+- **Playlists & Favorites** — Create, rename, and delete playlists, reorder tracks, and manage favorites persisted locally in `Room`.
+- **Queue Management** — Play now, play next, add to queue, and reorder/remove tracks with state restoration.
 
-## MVP at a glance
+---
 
-Fully offline local music library, song/artist/album/playlist browsing, scanning, playback, persistent queue, shuffle/repeat, favorites, background playback, notifications and lockscreen controls, familiar orange-inspired Compose UI. No user account, streaming licenses, external API or backend server required.
+## Architecture
 
-## IP and product identity
+The Android project lives under [`android/`](android/) and follows a clean `UI → Domain → Data` dependency direction:
 
-Do **not** use Google Play Music name, icon, proprietary source code, brand logos or third-party album art as the shipped app's identity. The historic app is a **design reference**; build original branding and visual assets. Personal artwork embedded in users' audio files can be displayed on-device.
+```text
+android/
+├── app/                         # Application entry point & navigation
+├── core/
+│   ├── designsystem/            # Compose theme, colors, typography & shared components
+│   ├── model/                   # Domain entities
+│   ├── database/                # Room database (playlists, favorites, metadata cache)
+│   ├── datastore/               # User preferences
+│   ├── media/                   # MediaStore adapter
+│   └── player/                  # Media3 MediaSessionService + controller
+├── feature/
+│   ├── library/                 # Songs, artists, albums, local search
+│   ├── playlists/               # Playlist & favorites screens
+│   ├── player/                  # Now Playing & queue UI
+│   └── settings/                # Theme, rescan & permissions
+└── build-logic/                 # Shared Gradle configuration
+```
+
+### Tech Stack
+
+| Layer | Technology |
+|---|---|
+| **Language** | Kotlin |
+| **UI** | Jetpack Compose + Material 3 |
+| **Playback** | AndroidX Media3 (`MediaSessionService`) |
+| **Local Storage** | Room + DataStore + `MediaStore` |
+| **Concurrency** | Kotlin Coroutines & Flow |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Android Studio (latest stable) or Android SDK (`minSdk 24`, `targetSdk 36`, `compileSdk 37.2`)
+- JDK 17+
+
+### Build & Test
+
+From the `android/` directory on Windows PowerShell:
+
+```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+.\gradlew.bat testDebugUnitTest lintDebug :app:assembleDebug
+```
+
+To install the debug APK on a connected device without wiping data:
+
+```powershell
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+---
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| [`MVP.md`](MVP.md) | MVP scope, acceptance criteria, and release gates |
+| [`docs/PRD.md`](docs/PRD.md) | Product requirements, personas, and user stories |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Modular architecture and data flow |
+| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | Design language, layouts, and accessibility |
+| [`docs/UI_VISUAL_BASELINE.md`](docs/UI_VISUAL_BASELINE.md) | Approved visual baseline (visually frozen) |
+| [`docs/PLAYBACK_AND_LIBRARY.md`](docs/PLAYBACK_AND_LIBRARY.md) | Media3 & MediaStore implementation contracts |
+| [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) | Room entities and indexing rules |
+| [`docs/SECURITY_PRIVACY.md`](docs/SECURITY_PRIVACY.md) | Permissions, privacy, and IP guidelines |
+| [`docs/plans/MASTER_PLAN.md`](docs/plans/MASTER_PLAN.md) | Workstream plans and TODOs |
+
+---
+
+## Contributing & Governance
+
+- **License:** Distributed under the [MIT License](LICENSE).
+- **Security:** See [SECURITY.md](SECURITY.md) for our privacy guarantees and vulnerability reporting process.
+- **Code of Conduct:** Please read [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before contributing.
+- **Agent Guidelines:** See [AGENTS.md](AGENTS.md) for repository invariants and task discipline.
+
+---
+
+<div align="center">
+
+*This project is an original offline music player inspired by classic Android music experiences. It is not affiliated with or endorsed by Google.*
+
+</div>
