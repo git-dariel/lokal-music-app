@@ -14,6 +14,7 @@ interface PlaylistRepository {
     suspend fun rename(playlistId: String, name: String)
     suspend fun delete(playlistId: String)
     suspend fun addSong(playlistId: String, song: Song)
+    suspend fun addSongs(playlistId: String, songs: List<Song>): Int
     suspend fun removeSong(playlistId: String, songId: SongId)
     suspend fun moveSong(playlistId: String, fromIndex: Int, toIndex: Int)
 }
@@ -37,14 +38,24 @@ class RoomPlaylistRepository @Inject constructor(
     override suspend fun delete(playlistId: String) = playlistDao.deletePlaylistById(playlistId)
 
     override suspend fun addSong(playlistId: String, song: Song) {
-        playlistDao.appendTrack(PlaylistTrackEntity(
-            playlistId = playlistId,
-            position = 0,
-            volumeName = song.id.volumeName,
-            mediaStoreId = song.id.mediaStoreId,
-            contentUri = song.contentUri,
-            addedAtEpochMs = System.currentTimeMillis(),
-        ))
+        addSongs(playlistId, listOf(song))
+    }
+
+    override suspend fun addSongs(playlistId: String, songs: List<Song>): Int {
+        val now = System.currentTimeMillis()
+        return playlistDao.appendUniqueTracks(
+            playlistId,
+            songs.map { song ->
+                PlaylistTrackEntity(
+                    playlistId = playlistId,
+                    position = 0,
+                    volumeName = song.id.volumeName,
+                    mediaStoreId = song.id.mediaStoreId,
+                    contentUri = song.contentUri,
+                    addedAtEpochMs = now,
+                )
+            },
+        )
     }
 
     override suspend fun removeSong(playlistId: String, songId: SongId) =

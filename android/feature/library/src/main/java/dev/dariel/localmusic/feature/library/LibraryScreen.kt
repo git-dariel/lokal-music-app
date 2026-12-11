@@ -24,8 +24,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dariel.localmusic.core.designsystem.*
 import dev.dariel.localmusic.core.model.AudioPermissionState
+import dev.dariel.localmusic.core.model.Playlist
 import dev.dariel.localmusic.core.model.Song
-import kotlinx.coroutines.launch
 
 @Composable
 fun LibraryRoute(
@@ -34,6 +34,7 @@ fun LibraryRoute(
     onSearch: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenPlaylist: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -46,7 +47,9 @@ fun LibraryRoute(
         state = state, section = section, onSelectSection = onSelectSection,
         onRequestPermission = { launcher.launch(viewModel.requiredPermission) }, onRefresh = viewModel::refresh,
         onSearch = onSearch, onPlaySong = viewModel::play, onToggleFavorite = viewModel::toggleFavorite,
-        onOpenAlbum = onOpenAlbum, onOpenArtist = onOpenArtist, modifier = modifier,
+        onOpenAlbum = onOpenAlbum, onOpenArtist = onOpenArtist, onOpenPlaylist = onOpenPlaylist,
+        onCreatePlaylist = viewModel::createPlaylist, onRenamePlaylist = viewModel::renamePlaylist,
+        onDeletePlaylist = viewModel::deletePlaylist, modifier = modifier,
     )
 }
 
@@ -59,47 +62,33 @@ fun LibraryScreen(
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onSearch: () -> Unit,
-    onPlaySong: (Song) -> Unit,
+    onPlaySong: (List<Song>, Song) -> Unit,
     onToggleFavorite: (Song) -> Unit = {},
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenPlaylist: (String) -> Unit = {},
+    onCreatePlaylist: (String) -> Unit = {},
+    onRenamePlaylist: (String, String) -> Unit = { _, _ -> },
+    onDeletePlaylist: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
     var filterName by rememberSaveable { mutableStateOf(SongFilter.All.name) }
     val filter = SongFilter.valueOf(filterName)
     val songs = if (filter == SongFilter.Favorites) state.snapshot.songs.filter { it.id in state.favoriteIds } else state.snapshot.songs
+    var showCreatePlaylist by rememberSaveable { mutableStateOf(false) }
+    var playlistForMenu by remember { mutableStateOf<Playlist?>(null) }
+    var playlistToRename by remember { mutableStateOf<Playlist?>(null) }
+    var playlistToDelete by remember { mutableStateOf<Playlist?>(null) }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet {
-                Text("Local Music", Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge, color = BrandOrangeAccessible)
-                HorizontalDivider()
-                NavigationDrawerItem(
-                    label = { Text("Scan music") }, selected = false, icon = { Icon(Icons.Default.Refresh, null) },
-                    onClick = { onRefresh(); scope.launch { drawerState.close() } },
-                )
-                NavigationDrawerItem(
-                    label = { Text("Permission help") }, selected = false, icon = { Icon(Icons.Default.Lock, null) },
-                    onClick = { onRequestPermission(); scope.launch { drawerState.close() } },
-                )
-                NavigationDrawerItem(
-                    label = { Text("About") }, selected = section == AppSection.Settings, icon = { Icon(Icons.Default.Info, null) },
-                    onClick = { onSelectSection(AppSection.Settings); scope.launch { drawerState.close() } },
-                )
-            }
-        },
-    ) {
-        Column(modifier.fillMaxSize()) {
-            LocalMusicTopBar(section.label, onMenu = { scope.launch { drawerState.open() } }, onSearch = onSearch)
-            if (section == AppSection.Songs) {
-                ContextTabRow(filter.ordinal, SongFilter.entries.map { it.label }) { filterName = SongFilter.entries[it].name }
-            }
-            if (section == AppSection.Settings) {
-                SettingsContent(state, onRefresh, onRequestPermission)
-            } else when {
+    Box(modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                LocalMusicTopBar(section.label, onSearch = onSearch)
+                if (section == AppSection.Songs) {
+                    ContextTabRow(filter.ordinal, SongFilter.entries.map { it.label }) { filterName = SongFilter.entries[it].name }
+                }
+                if (section == AppSection.Settings) {
+                    SettingsContent(state, onRefresh, onRequestPermission)
+                } else when {
                 state.permissionState != AudioPermissionState.Granted -> PermissionState(
                     state.permissionState == AudioPermissionState.NeedsRationale, onRequestPermission,
                 )
@@ -110,14 +99,14 @@ fun LibraryScreen(
                 section == AppSection.Songs && songs.isEmpty() && filter == SongFilter.Favorites -> MessageState(
                     "No favorites yet", "Tap the heart on a track to keep it here.", "Show all songs", { filterName = SongFilter.All.name },
                 )
-                state.snapshot.songs.isEmpty() -> MessageState(
+                section != AppSection.Playlists && state.snapshot.songs.isEmpty() -> MessageState(
                     "No local music found", "Add audio to this device, then scan again.", "Scan again", onRefresh,
                 )
                 section == AppSection.Songs -> LazyColumn {
                     items(songs, key = { it.id.value }) { song ->
                         SongRow(
                             song = song,
-                            onClick = { onPlaySong(song) },
+                            onClick = { onPlaySong(songs, song) },
                             isFavorite = song.id in state.favoriteIds,
                             onFavorite = { onToggleFavorite(song) },
                         )
@@ -134,15 +123,103 @@ fun LibraryScreen(
                 section == AppSection.Artists -> LazyColumn {
                     items(state.snapshot.artists, key = { it.key }) { ArtistRow(it) { onOpenArtist(it.key) } }
                 }
-                else -> LazyColumn {
-                    items(state.snapshot.playlists, key = { it.id }) { PlaylistRow(it) {} }
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                    items(state.snapshot.playlists, key = { it.id }) { playlist ->
+                        Box {
+                            PlaylistRow(
+                                playlist = playlist,
+                                onClick = { onOpenPlaylist(playlist.id) },
+                                onMore = { playlistForMenu = playlist },
+                            )
+                            DropdownMenu(
+                                expanded = playlistForMenu?.id == playlist.id,
+                                onDismissRequest = { playlistForMenu = null },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Rename") },
+                                    onClick = { playlistForMenu = null; playlistToRename = playlist },
+                                    leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Delete") },
+                                    onClick = { playlistForMenu = null; playlistToDelete = playlist },
+                                    leadingIcon = { Icon(Icons.Default.Delete, null) },
+                                )
+                            }
+                        }
+                    }
                     if (state.snapshot.playlists.isEmpty()) item {
-                        MessageState("No playlists yet", "Create and organize playlists in a later library step.", "Scan music", onRefresh)
+                        MessageState("No playlists yet", "Create a playlist for your local music.", "Create playlist") { showCreatePlaylist = true }
                     }
                 }
+                }
             }
-        }
+            if (section == AppSection.Playlists && state.permissionState == AudioPermissionState.Granted) {
+                FloatingActionButton(
+                    onClick = { showCreatePlaylist = true },
+                    containerColor = BrandOrange,
+                    contentColor = Color.White,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                ) { Icon(Icons.Default.Add, "Create playlist") }
+            }
     }
+
+    if (showCreatePlaylist) PlaylistNameDialog(
+        title = "New playlist",
+        initialName = "",
+        confirmLabel = "Create",
+        onDismiss = { showCreatePlaylist = false },
+        onConfirm = { name -> onCreatePlaylist(name); showCreatePlaylist = false },
+    )
+    playlistToRename?.let { playlist ->
+        PlaylistNameDialog(
+            title = "Rename playlist",
+            initialName = playlist.name,
+            confirmLabel = "Save",
+            onDismiss = { playlistToRename = null },
+            onConfirm = { name -> onRenamePlaylist(playlist.id, name); playlistToRename = null },
+        )
+    }
+    playlistToDelete?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { playlistToDelete = null },
+            title = { Text("Delete playlist?") },
+            text = { Text("${playlist.name} will be removed. Music files stay on your device.") },
+            confirmButton = {
+                TextButton(onClick = { onDeletePlaylist(playlist.id); playlistToDelete = null }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { playlistToDelete = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun PlaylistNameDialog(
+    title: String,
+    initialName: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Playlist name") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

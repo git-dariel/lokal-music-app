@@ -22,6 +22,7 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:player"))
     implementation(project(":core:database"))
+    implementation(project(":core:media"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

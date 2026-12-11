@@ -100,8 +100,23 @@ interface PlaylistDao {
 
     @Transaction
     suspend fun appendTrack(track: PlaylistTrackEntity) {
-        val tracks = getTracks(track.playlistId)
-        replaceTracks(track.playlistId, tracks + track.copy(position = tracks.size))
+        appendUniqueTracks(track.playlistId, listOf(track))
+    }
+
+    @Transaction
+    suspend fun appendUniqueTracks(playlistId: String, newTracks: List<PlaylistTrackEntity>): Int {
+        if (newTracks.isEmpty()) return 0
+        val tracks = getTracks(playlistId)
+        val existingIds = tracks.mapTo(mutableSetOf()) { it.volumeName to it.mediaStoreId }
+        val additions = newTracks.filter { existingIds.add(it.volumeName to it.mediaStoreId) }
+        if (additions.isEmpty()) return 0
+        replaceTracks(
+            playlistId,
+            tracks + additions.mapIndexed { index, track ->
+                track.copy(playlistId = playlistId, position = tracks.size + index)
+            },
+        )
+        return additions.size
     }
 
     @Transaction

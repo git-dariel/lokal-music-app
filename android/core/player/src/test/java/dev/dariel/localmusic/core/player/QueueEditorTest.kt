@@ -3,6 +3,7 @@ package dev.dariel.localmusic.core.player
 import dev.dariel.localmusic.core.model.AlbumKey
 import dev.dariel.localmusic.core.model.Song
 import dev.dariel.localmusic.core.model.SongId
+import dev.dariel.localmusic.core.model.MediaAvailability
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -34,7 +35,18 @@ class QueueEditorTest {
         assertEquals(null, RecoverySelector.nextPlayableIndex(queue, 0, queue.map { it.id.value }.toSet()))
     }
 
-    private fun song(id: Long) = Song(
+    @Test
+    fun playableQueue_removesMissingSongsAndRemapsSelectedIndex() {
+        val queue = listOf(song(1), song(2, MediaAvailability.Missing), song(3))
+
+        val selection = PlayableQueue.resolve(queue, 2)
+
+        assertEquals(listOf(1L, 3L), selection?.songs?.map { it.id.mediaStoreId })
+        assertEquals(1, selection?.startIndex)
+        assertEquals(null, PlayableQueue.resolve(queue, 1))
+    }
+
+    private fun song(id: Long, availability: MediaAvailability = MediaAvailability.Available) = Song(
         id = SongId("external", id),
         contentUri = "content://media/$id",
         title = "Song $id",
@@ -44,5 +56,6 @@ class QueueEditorTest {
         durationMs = 1_000,
         trackNumber = id.toInt(),
         dateAddedSeconds = 1,
+        availability = availability,
     )
 }

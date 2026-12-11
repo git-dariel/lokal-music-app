@@ -9,6 +9,7 @@ Reliability and MVP completion work must preserve:
 
 - dark mode as the first-run default with orange brand accents;
 - the current compact orange top chrome and dark content surfaces;
+- the compact top chrome has no hamburger action; the section title occupies the leading space and search remains on the right;
 - the floating dark mini-player and bottom-navigation pills;
 - the large rounded green-gray active-navigation bubble behind both icon and label;
 - the five existing library destinations and their established density;
@@ -49,3 +50,13 @@ The approved implementation and physical-device checks are recorded in:
 - `docs/handoffs/2026-11-30-player-layout-stability-fix.md`
 
 Future handoffs must explicitly state whether the protected appearance remained unchanged.
+
+## Approved amendment — 2026-12-06
+
+At the user's request, the hamburger action was removed from the library top navigation. This is the only approved shell change in this amendment; the orange bar height, title typography, search action, insets, and all other protected UI remain unchanged.
+
+## Approved amendment — 2026-12-12
+
+Playlist creation now uses an orange floating add action on the Playlists destination, and playlist detail uses the same action to open a full-height searchable multi-select song sheet. Now Playing's Add to playlist action uses a matching full-height searchable playlist sheet with full-row targets, checkboxes, playlist counts, a New playlist action, and pinned confirmation controls. These additions use the approved dark surfaces and orange accents; all other protected shell and player visuals remain unchanged.
+
+The library navigation drawer and its edge-swipe gesture are permanently removed at the user's request. Scan Music, permission help, and About remain available from Settings, while playlist creation remains available from the Playlists `+` action. Reintroducing a drawer requires a new explicit user request.

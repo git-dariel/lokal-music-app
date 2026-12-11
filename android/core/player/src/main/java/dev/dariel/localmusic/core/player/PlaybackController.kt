@@ -14,6 +14,7 @@ import dev.dariel.localmusic.core.datastore.SettingsRepository
 import dev.dariel.localmusic.core.media.LibraryRepository
 import dev.dariel.localmusic.core.model.PlaybackSnapshot
 import dev.dariel.localmusic.core.model.PlaybackState
+import dev.dariel.localmusic.core.model.MediaAvailability
 import dev.dariel.localmusic.core.model.RepeatMode
 import dev.dariel.localmusic.core.model.Song
 import javax.inject.Inject
@@ -83,12 +84,12 @@ class Media3PlaybackController @Inject constructor(
     }
 
     override fun play(queue: List<Song>, startIndex: Int) {
-        if (queue.isEmpty() || startIndex !in queue.indices) return
+        val selection = PlayableQueue.resolve(queue, startIndex) ?: return
         scope.launch {
             val controller = controllerReady.await()
-            this@Media3PlaybackController.queue = queue
+            this@Media3PlaybackController.queue = selection.songs
             failedSongIds.clear()
-            controller.setMediaItems(queue.map { it.toMediaItem() }, startIndex, 0)
+            controller.setMediaItems(selection.songs.map { it.toMediaItem() }, selection.startIndex, 0)
             controller.prepare()
             controller.play()
             updateState(controller)
@@ -265,6 +266,19 @@ class Media3PlaybackController @Inject constructor(
     }
 
     companion object { private const val POSITION_UPDATE_MS = 500L }
+}
+
+internal data class PlayableQueueSelection(val songs: List<Song>, val startIndex: Int)
+
+internal object PlayableQueue {
+    fun resolve(queue: List<Song>, startIndex: Int): PlayableQueueSelection? {
+        val selectedSong = queue.getOrNull(startIndex) ?: return null
+        if (selectedSong.availability != MediaAvailability.Available) return null
+        val playableSongs = queue.filter { it.availability == MediaAvailability.Available }
+        val playableStartIndex = playableSongs.indexOfFirst { it.id == selectedSong.id }
+        if (playableSongs.isEmpty() || playableStartIndex < 0) return null
+        return PlayableQueueSelection(playableSongs, playableStartIndex)
+    }
 }
 
 internal object QueueEditor {

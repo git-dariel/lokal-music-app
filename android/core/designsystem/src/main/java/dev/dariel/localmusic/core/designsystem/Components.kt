@@ -7,12 +7,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +34,9 @@ import dev.dariel.localmusic.core.model.Album as MusicAlbum
 import dev.dariel.localmusic.core.model.Artist
 import dev.dariel.localmusic.core.model.Playlist
 import dev.dariel.localmusic.core.model.Song
+import dev.dariel.localmusic.core.model.SongId
+import java.text.Normalizer
+import java.util.Locale
 
 enum class AppSection(val label: String, val icon: ImageVector) {
     Songs("Songs", Icons.Default.LibraryMusic), Albums("Albums", Icons.Default.Album),
@@ -42,11 +48,10 @@ enum class SongFilter(val label: String) { All("All"), Favorites("Favorites") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LocalMusicTopBar(title: String, onMenu: (() -> Unit)? = null, onSearch: (() -> Unit)? = null) {
+fun LocalMusicTopBar(title: String, onSearch: (() -> Unit)? = null) {
     TopAppBar(
         expandedHeight = 56.dp,
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { onMenu?.let { IconButton(onClick = it) { Icon(Icons.Default.Menu, "Open navigation menu") } } },
         actions = { onSearch?.let { IconButton(onClick = it) { Icon(Icons.Default.Search, "Search local music") } } },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.primary, titleContentColor = Color.White,
@@ -214,7 +219,7 @@ fun ArtistRow(artist: Artist, onClick: () -> Unit) {
 }
 
 @Composable
-fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
+fun PlaylistRow(playlist: Playlist, onClick: () -> Unit, onMore: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().height(64.dp).clickable(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).background(BrandOrange.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.PlaylistPlay, null, tint = BrandOrangeAccessible)
@@ -224,9 +229,212 @@ fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
             Text(playlist.name, style = MaterialTheme.typography.titleMedium)
             Text("${playlist.songs.size} songs", color = MutedInk, style = MaterialTheme.typography.bodyMedium)
         }
-        Icon(Icons.Default.MoreVert, "Playlist options for ${playlist.name}", tint = MutedInk)
+        if (onMore != null) {
+            IconButton(onClick = onMore) {
+                Icon(Icons.Default.MoreVert, "Playlist options for ${playlist.name}", tint = MutedInk)
+            }
+        } else {
+            Icon(Icons.Default.MoreVert, "Playlist options for ${playlist.name}", tint = MutedInk)
+        }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SongSelectionSheet(
+    songs: List<Song>,
+    existingSongIds: Set<SongId>,
+    onDismiss: () -> Unit,
+    onAdd: (List<Song>) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedIds by remember { mutableStateOf(emptySet<SongId>()) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val visibleSongs = remember(songs, query) {
+        if (query.isBlank()) songs else songs.filter { song ->
+            listOf(song.title, song.artistName, song.albumName).any { it.matchesPickerQuery(query) }
+        }
+    }
+    val selectedSongs = remember(songs, selectedIds) { songs.filter { it.id in selectedIds } }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        sheetState = sheetState,
+        modifier = Modifier.fillMaxHeight(.94f),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Text("Add songs", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            PickerSearchField(query, { query = it }, "Search songs")
+            when {
+                songs.isEmpty() -> PickerEmptyState("No local songs available")
+                visibleSongs.isEmpty() -> PickerEmptyState("No songs match your search")
+                else -> LazyColumn(Modifier.weight(1f)) {
+                    items(visibleSongs, key = { it.id.value }) { song ->
+                        val alreadyAdded = song.id in existingSongIds
+                        val selected = alreadyAdded || song.id in selectedIds
+                        ListItem(
+                            headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = {
+                                Text(
+                                    if (alreadyAdded) "Already added" else "${song.artistName} · ${song.albumName}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingContent = { MediaArtwork(song.artworkUri, "Artwork for ${song.title}", Modifier.size(48.dp), RoundedCornerShape(10.dp)) },
+                            trailingContent = { Checkbox(checked = selected, onCheckedChange = null, enabled = !alreadyAdded) },
+                            modifier = Modifier.clickable(enabled = !alreadyAdded) {
+                                selectedIds = selectedIds.toggle(song.id)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                }
+            }
+            PickerConfirmationBar(
+                label = if (selectedSongs.isEmpty()) "Add songs" else "Add ${selectedSongs.size} ${if (selectedSongs.size == 1) "song" else "songs"}",
+                enabled = selectedSongs.isNotEmpty(),
+                onCancel = onDismiss,
+                onConfirm = { onAdd(selectedSongs) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlaylistSelectionSheet(
+    playlists: List<Playlist>,
+    song: Song,
+    onDismiss: () -> Unit,
+    onAdd: (Set<String>) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val visiblePlaylists = remember(playlists, query) {
+        if (query.isBlank()) playlists else playlists.filter { it.name.matchesPickerQuery(query) }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        sheetState = sheetState,
+        modifier = Modifier.fillMaxHeight(.94f),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Text("Add to playlist", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            PickerSearchField(query, { query = it }, "Search playlists")
+            ListItem(
+                headlineContent = { Text("New playlist") },
+                supportingContent = { Text("Create a playlist and add this song") },
+                leadingContent = { Icon(Icons.Default.Add, null, tint = BrandOrangeAccessible) },
+                modifier = Modifier.clickable { showCreateDialog = true },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+            HorizontalDivider()
+            if (visiblePlaylists.isEmpty()) {
+                PickerEmptyState(if (playlists.isEmpty()) "No playlists yet" else "No playlists match your search")
+            } else {
+                LazyColumn(Modifier.weight(1f)) {
+                    items(visiblePlaylists, key = { it.id }) { playlist ->
+                        val alreadyAdded = playlist.songs.any { it.id == song.id }
+                        val selected = alreadyAdded || playlist.id in selectedIds
+                        ListItem(
+                            headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text(if (alreadyAdded) "Already added" else "${playlist.songs.size} songs") },
+                            leadingContent = {
+                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(BrandOrange.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.PlaylistPlay, null, tint = BrandOrangeAccessible)
+                                }
+                            },
+                            trailingContent = { Checkbox(checked = selected, onCheckedChange = null, enabled = !alreadyAdded) },
+                            modifier = Modifier.clickable(enabled = !alreadyAdded) {
+                                selectedIds = selectedIds.toggle(playlist.id)
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                }
+            }
+            PickerConfirmationBar(
+                label = if (selectedIds.isEmpty()) "Add to playlists" else "Add to ${selectedIds.size} ${if (selectedIds.size == 1) "playlist" else "playlists"}",
+                enabled = selectedIds.isNotEmpty(),
+                onCancel = onDismiss,
+                onConfirm = { onAdd(selectedIds) },
+            )
+        }
+    }
+
+    if (showCreateDialog) {
+        var name by rememberSaveable { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text("New playlist") },
+            text = { OutlinedTextField(name, { name = it }, label = { Text("Playlist name") }, singleLine = true) },
+            confirmButton = {
+                TextButton(
+                    onClick = { onCreatePlaylist(name.trim()); showCreateDialog = false },
+                    enabled = name.isNotBlank(),
+                ) { Text("Create and add") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun PickerSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Default.Search, null) },
+        trailingIcon = {
+            if (value.isNotEmpty()) IconButton(onClick = { onValueChange("") }) { Icon(Icons.Default.Close, "Clear search") }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+    )
+}
+
+@Composable
+private fun ColumnScope.PickerEmptyState(message: String) {
+    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        Text(message, color = MutedInk, modifier = Modifier.padding(24.dp))
+    }
+}
+
+@Composable
+private fun PickerConfirmationBar(
+    label: String,
+    enabled: Boolean,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    Surface(tonalElevation = 4.dp) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+        ) {
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            Button(onClick = onConfirm, enabled = enabled) { Text(label) }
+        }
+    }
+}
+
+private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
+
+private fun String.matchesPickerQuery(query: String): Boolean = query.toPickerSearchKey() in toPickerSearchKey()
+
+private fun String.toPickerSearchKey(): String = Normalizer.normalize(this, Normalizer.Form.NFKD)
+    .replace("\\p{M}+".toRegex(), "")
+    .lowercase(Locale.ROOT)
+    .trim()
 
 @Composable
 fun MiniPlayer(song: Song, isPlaying: Boolean, onOpen: () -> Unit, onPlayPause: () -> Unit, onNext: () -> Unit = {}) {

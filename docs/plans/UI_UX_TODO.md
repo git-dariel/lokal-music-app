@@ -17,7 +17,7 @@
 - [x] UI-006 Reference-faithful Songs/Albums/Artists/Playlists/Search shell. **Acceptance:** contextual tabs, five-item floating pill navigation, dark local search, responsive grids/lists, local artwork and floating mini-player validated.
 - [ ] UI-007 Artwork-led album and artist detail. **Acceptance:** gradient hero, play/shuffle, numbered tracks, missing artwork and metadata overflow validated.
 - [ ] UI-008 Immersive Now Playing + playback queue. **Acceptance:** artwork/neutral backdrop, animated vinyl fallback, collapse gestures, minimal draggable seek bar, volume/output/queue, and labeled transport actions are visually and functionally validated.
-- [ ] UI-009 Playlist creation/editing + favorites. **Acceptance:** reorder and destructive action confirmation.
+- [ ] UI-009 Playlist creation/editing + favorites. **Acceptance:** visible create/add actions; searchable multi-select sheets with full-row targets, checkboxes, counts and long-list behavior; reorder; and destructive action confirmation. **Progress:** create/add pickers are device-verified; full reorder and destructive-action acceptance remains.
 - [ ] UI-010 Settings and theme behavior. **Acceptance:** rescan, permission, library counts and About validated; Light/Dark/System persistence and rendering verified.
 
 ## QA and handoff

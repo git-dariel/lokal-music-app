@@ -39,7 +39,7 @@ Use semantic Material roles outside reference-specific dark media surfaces. Whit
 
 ## App chrome
 
-- `LocalMusicTopBar`: compact 56dp orange library bar. System status-bar insets are consumed once; no duplicate top gap.
+- `LocalMusicTopBar`: compact 56dp orange library bar with a left-aligned section title, no hamburger action, and search on the right. System status-bar insets are consumed once; no duplicate top gap. The library shell has no navigation drawer or edge-swipe drawer gesture; Scan Music, permission help, and About remain explicit Settings actions.
 - `ContextTabRow`: semantic surface with orange selection indicator. Songs exposes All and Favorites only.
 - `LocalMusicBottomBar`: floating 76dp dark translucent pill, subtle light border, and five local destinations. The active destination uses one large rounded bubble behind both its enlarged icon and label, matching the approved reference hierarchy. It respects the system navigation inset.
 - `MiniPlayer`: 72dp dark floating pill immediately above navigation, with artwork, title, artist, play/pause, and next.
@@ -52,16 +52,26 @@ Use semantic Material roles outside reference-specific dark media surfaces. Whit
 - `MinimalSeekBar(positionMs, durationMs, onSeek)` is a slim volume-style track with a 14dp draggable thumb. Tap and drag both seek; no synthetic waveform is shown.
 - `PlaybackTransport` owns previous, play/pause, and next semantics and accepts a surface-appropriate content color.
 - `VinylOrArtwork` shows embedded artwork when available. Otherwise it draws a neutral vinyl that rotates only while playback is active and resumes from its retained angle.
+- `SongSelectionSheet` is a full-height searchable song picker. Every result is a full-row target with a checkbox; existing playlist members are visibly disabled, and the pinned action area reports the selection count.
+- `PlaylistSelectionSheet` is a full-height searchable playlist picker. It shows a playlist icon, name, song count, and checkbox for every row, keeps actions pinned for long lists, and provides a visually distinct New playlist action.
 
 ## Screen hierarchy
 
 - Songs: compact app bar, All/Favorites tabs, dense track list, floating player chrome.
 - Albums: adaptive art grid; detail uses an artwork/gradient hero, floating play action, and numbered tracks.
 - Artists: compact rows; detail uses an art-led hero, shuffle action, and songs.
-- Playlists: compact rows and honest empty states; editing remains a later task.
+- Playlists: compact rows, honest empty states, and an orange floating add action above the player chrome. Playlist detail repeats that action for adding songs through the searchable multi-select sheet. Add-from-player uses the playlist picker rather than an ambiguous text-only dialog.
 - Search: black media surface, rounded dark input with “Artists, Songs, Albums and More,” persistent recent searches, Clear/remove actions, and immediate local song/album/artist/playlist results.
 - Now Playing: edge-to-edge artwork-derived blurred backdrop or neutral fallback, drag handle, source label, large artwork/vinyl, metadata, favorite/overflow, minimal seek control, elapsed/remaining time, transport, system volume, audio settings, queue, and output label. Unsupported lyrics or “Best Part” metadata is not fabricated.
 - Bottom navigation is hidden while Now Playing is expanded. Tap expands; downward swipe or Android back collapses without creating a second player.
+
+## Playback context rules
+
+- A song selected from All Songs queues the visible All Songs order.
+- A song selected from Favorites queues only the visible favorites.
+- A search song result queues only the current matching songs.
+- Album, artist, and playlist selections queue only that album, artist, or playlist in its displayed order.
+- Missing local files are skipped when playback starts, but saved playlist references remain in Room so user data is not silently deleted.
 
 ## Responsive and complete states
 

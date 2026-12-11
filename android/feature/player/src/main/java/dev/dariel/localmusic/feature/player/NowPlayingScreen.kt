@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,9 +43,13 @@ import dev.dariel.localmusic.core.database.FavoriteDao
 import dev.dariel.localmusic.core.database.FavoriteEntity
 import dev.dariel.localmusic.core.designsystem.*
 import dev.dariel.localmusic.core.model.PlaybackState
+import dev.dariel.localmusic.core.model.LibrarySnapshot
+import dev.dariel.localmusic.core.model.Playlist
 import dev.dariel.localmusic.core.model.RepeatMode
 import dev.dariel.localmusic.core.model.Song
 import dev.dariel.localmusic.core.player.PlaybackController
+import dev.dariel.localmusic.core.media.LibraryRepository
+import dev.dariel.localmusic.core.media.PlaylistRepository
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -54,13 +59,27 @@ import kotlinx.coroutines.launch
 class NowPlayingViewModel @Inject constructor(
     val controller: PlaybackController,
     private val favoriteDao: FavoriteDao,
+    libraryRepository: LibraryRepository,
+    private val playlistRepository: PlaylistRepository,
 ) : ViewModel() {
     val favorites = favoriteDao.observeFavorites().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val library = libraryRepository.library.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibrarySnapshot.Empty)
 
     fun toggleFavorite(song: Song) = viewModelScope.launch {
         val exists = favorites.value.any { it.volumeName == song.id.volumeName && it.mediaStoreId == song.id.mediaStoreId }
         if (exists) favoriteDao.remove(song.id.volumeName, song.id.mediaStoreId)
         else favoriteDao.add(FavoriteEntity(song.id.volumeName, song.id.mediaStoreId, song.contentUri, System.currentTimeMillis()))
+    }
+
+    fun addToPlaylists(playlistIds: Set<String>, song: Song, onResult: (Result<Int>) -> Unit) = viewModelScope.launch {
+        onResult(runCatching { playlistIds.sumOf { playlistRepository.addSongs(it, listOf(song)) } })
+    }
+
+    fun createPlaylistAndAdd(name: String, song: Song, onResult: (Result<Int>) -> Unit) = viewModelScope.launch {
+        onResult(runCatching {
+            val playlistId = playlistRepository.create(name)
+            playlistRepository.addSongs(playlistId, listOf(song))
+        })
     }
 }
 
@@ -68,6 +87,7 @@ class NowPlayingViewModel @Inject constructor(
 fun NowPlayingRoute(onBack: () -> Unit, viewModel: NowPlayingViewModel = hiltViewModel()) {
     val state by viewModel.controller.state.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val library by viewModel.library.collectAsStateWithLifecycle()
     val song = state.currentSong
     NowPlayingScreen(
         state = state,
@@ -75,6 +95,15 @@ fun NowPlayingRoute(onBack: () -> Unit, viewModel: NowPlayingViewModel = hiltVie
         controller = viewModel.controller,
         isFavorite = song != null && favorites.any { it.volumeName == song.id.volumeName && it.mediaStoreId == song.id.mediaStoreId },
         onToggleFavorite = { song?.let(viewModel::toggleFavorite) },
+        playlists = library.playlists,
+        onAddToPlaylists = { playlistIds, onResult ->
+            song?.let { viewModel.addToPlaylists(playlistIds, it, onResult) }
+                ?: onResult(Result.failure(IllegalStateException("No song is playing")))
+        },
+        onCreatePlaylistAndAdd = { name, onResult ->
+            song?.let { viewModel.createPlaylistAndAdd(name, it, onResult) }
+                ?: onResult(Result.failure(IllegalStateException("No song is playing")))
+        },
     )
 }
 
@@ -86,6 +115,9 @@ fun NowPlayingScreen(
     controller: PlaybackController,
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
+    playlists: List<Playlist> = emptyList(),
+    onAddToPlaylists: (Set<String>, (Result<Int>) -> Unit) -> Unit = { _, _ -> },
+    onCreatePlaylistAndAdd: (String, (Result<Int>) -> Unit) -> Unit = { _, _ -> },
 ) {
     val song = state.currentSong
     val context = LocalContext.current
@@ -94,7 +126,10 @@ fun NowPlayingScreen(
     var volume by remember { mutableFloatStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume) }
     var showQueue by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showPlaylistPicker by remember { mutableStateOf(false) }
     var dragDistance by remember { mutableFloatStateOf(0f) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     Box(
         Modifier.fillMaxSize().background(Color(0xFF111113)).pointerInput(Unit) {
@@ -155,6 +190,12 @@ fun NowPlayingScreen(
                             },
                             leadingIcon = { Icon(Icons.Default.Repeat, null) },
                         )
+                        DropdownMenuItem(
+                            text = { Text("Add to playlist") },
+                            enabled = song != null,
+                            onClick = { showMenu = false; showPlaylistPicker = true },
+                            leadingIcon = { Icon(Icons.Default.PlaylistAdd, null) },
+                        )
                     }
                 }
             }
@@ -191,6 +232,7 @@ fun NowPlayingScreen(
             }
             Text("This device", color = Color.White.copy(.55f), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
         }
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 
     if (showQueue) ModalBottomSheet(onDismissRequest = { showQueue = false }, containerColor = Color(0xFF1C1C1F)) {
@@ -207,6 +249,34 @@ fun NowPlayingScreen(
             }
         }
         Spacer(Modifier.navigationBarsPadding())
+    }
+
+    if (showPlaylistPicker && song != null) {
+        PlaylistSelectionSheet(
+            playlists = playlists,
+            song = song,
+            onDismiss = { showPlaylistPicker = false },
+            onAdd = { playlistIds ->
+                onAddToPlaylists(playlistIds) { result ->
+                    result.onSuccess { count ->
+                        showPlaylistPicker = false
+                        scope.launch { snackbarHostState.showSnackbar("Added to $count ${if (count == 1) "playlist" else "playlists"}") }
+                    }.onFailure {
+                        scope.launch { snackbarHostState.showSnackbar("Couldn’t add to playlists. Try again.") }
+                    }
+                }
+            },
+            onCreatePlaylist = { name ->
+                onCreatePlaylistAndAdd(name) { result ->
+                    result.onSuccess {
+                        showPlaylistPicker = false
+                        scope.launch { snackbarHostState.showSnackbar("Playlist created and song added") }
+                    }.onFailure {
+                        scope.launch { snackbarHostState.showSnackbar("Couldn’t create playlist. Try again.") }
+                    }
+                }
+            },
+        )
     }
 }
 

@@ -7,6 +7,7 @@ import dev.dariel.localmusic.core.database.FavoriteDao
 import dev.dariel.localmusic.core.database.FavoriteEntity
 import dev.dariel.localmusic.core.media.AudioPermissionManager
 import dev.dariel.localmusic.core.media.LibraryRepository
+import dev.dariel.localmusic.core.media.PlaylistRepository
 import dev.dariel.localmusic.core.model.AudioPermissionState
 import dev.dariel.localmusic.core.model.LibrarySnapshot
 import dev.dariel.localmusic.core.model.Song
@@ -31,6 +32,7 @@ class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val playbackController: PlaybackController,
     private val favoriteDao: FavoriteDao,
+    private val playlistRepository: PlaylistRepository,
 ) : ViewModel() {
     val requiredPermission: String get() = permissionManager.requiredPermission
 
@@ -57,16 +59,25 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { runCatching { libraryRepository.refresh() } }
     }
 
-    fun play(song: Song) {
-        val songs = state.value.snapshot.songs
-        playbackController.play(songs, songs.indexOf(song).coerceAtLeast(0))
-    }
+    fun play(queue: List<Song>, song: Song) = playbackController.play(queue, queue.indexOf(song))
 
     fun toggleFavorite(song: Song) {
         viewModelScope.launch {
             if (song.id in state.value.favoriteIds) favoriteDao.remove(song.id.volumeName, song.id.mediaStoreId)
             else favoriteDao.add(FavoriteEntity(song.id.volumeName, song.id.mediaStoreId, song.contentUri, System.currentTimeMillis()))
         }
+    }
+
+    fun createPlaylist(name: String) = viewModelScope.launch {
+        runCatching { playlistRepository.create(name) }
+    }
+
+    fun renamePlaylist(playlistId: String, name: String) = viewModelScope.launch {
+        runCatching { playlistRepository.rename(playlistId, name) }
+    }
+
+    fun deletePlaylist(playlistId: String) = viewModelScope.launch {
+        playlistRepository.delete(playlistId)
     }
 }
 

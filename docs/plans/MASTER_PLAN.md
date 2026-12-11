@@ -38,7 +38,7 @@ flowchart LR
 
 ### M1 — Local library
 - [x] Implement permissions and baseline MediaStore access.
-- [ ] Persist favorites and playlists in Room. **Implementation present; DAO instrumentation execution and full UI acceptance remain.**
+- [x] Persist favorites and playlists in Room. **DAO and repository instrumentation passed on API 35; playlist create/add/relaunch/detail integration was device-verified.**
 - [ ] Reconcile rescans and unavailable media. **Debounce and missing-reference preservation implemented; device rescan matrix remains.**
 - [ ] Verify airplane-mode browsing.
 

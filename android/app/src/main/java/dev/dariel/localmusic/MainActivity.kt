@@ -43,6 +43,7 @@ import dev.dariel.localmusic.core.player.PlaybackController
 import dev.dariel.localmusic.feature.library.AlbumDetailScreen
 import dev.dariel.localmusic.feature.library.ArtistDetailScreen
 import dev.dariel.localmusic.feature.library.LibraryRoute
+import dev.dariel.localmusic.feature.library.PlaylistDetailScreen
 import dev.dariel.localmusic.feature.library.SearchScreen
 import dev.dariel.localmusic.feature.player.NowPlayingRoute
 import javax.inject.Inject
@@ -88,6 +89,7 @@ class AppViewModel @Inject constructor(
 @Serializable private data object SearchRouteDestination
 @Serializable private data class AlbumRouteDestination(val key: String)
 @Serializable private data class ArtistRouteDestination(val key: String)
+@Serializable private data class PlaylistRouteDestination(val id: String)
 @Serializable private data object NowPlayingRouteDestination
 
 @Composable
@@ -119,6 +121,7 @@ private fun LocalMusicApp(playbackController: PlaybackController) {
                         onSearch = { navController.navigate(SearchRouteDestination) },
                         onOpenAlbum = { navController.navigate(AlbumRouteDestination(it)) },
                         onOpenArtist = { navController.navigate(ArtistRouteDestination(it)) },
+                        onOpenPlaylist = { navController.navigate(PlaylistRouteDestination(it)) },
                     )
                 }
             }
@@ -139,6 +142,11 @@ private fun LocalMusicApp(playbackController: PlaybackController) {
             composable<ArtistRouteDestination> { entry ->
                 PlayerChromeContent(chromeContentPadding) {
                     ArtistDetailScreen(entry.toRoute<ArtistRouteDestination>().key, navController::navigateUp)
+                }
+            }
+            composable<PlaylistRouteDestination> { entry ->
+                PlayerChromeContent(chromeContentPadding) {
+                    PlaylistDetailScreen(entry.toRoute<PlaylistRouteDestination>().id, navController::navigateUp)
                 }
             }
             composable<NowPlayingRouteDestination>(
