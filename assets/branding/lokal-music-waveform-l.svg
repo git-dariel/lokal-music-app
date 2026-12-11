@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Lokal Music Equalizer L Logo">
+  <defs>
+    <linearGradient id="barGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFA000" />
+      <stop offset="100%" stop-color="#FF5722" />
+    </linearGradient>
+  </defs>
+
+  <!-- Dark rounded-square container -->
+  <rect x="8" y="8" width="184" height="184" rx="44" fill="#141414" stroke="#2A2A2A" stroke-width="2" />
+
+  <!-- Equalizer bars forming an abstract 'L' -->
+  <rect x="52" y="48" width="22" height="104" rx="11" fill="url(#barGrad)" />
+  <rect x="84" y="96" width="22" height="56" rx="11" fill="url(#barGrad)" opacity="0.9" />
+  <rect x="116" y="120" width="32" height="32" rx="11" fill="#FFFFFF" />
+</svg>
